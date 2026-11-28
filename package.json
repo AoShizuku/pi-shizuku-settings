@@ -1,6 +1,6 @@
 {
 	"name": "@aoshizuku/pi-shizuku-settings",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": false,
 	"type": "module",
 	"description": "One panel for the settings of every Shizuku pi plugin: plugins declare their settings, /shizuku edits them",
