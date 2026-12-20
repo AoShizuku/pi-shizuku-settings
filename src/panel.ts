@@ -1,11 +1,11 @@
 // The /shizuku panel: a bottom panel in the editor slot (design_style.md §4). The first level lists the plugins
-// that answered the collect request; typing searches every setting of every plugin; enter on a plugin lists its
-// settings. Values change in place with ←→, or through an edit line for numbers and text.
+// that answered the collect request; / searches every setting (or the current plugin's settings on the second level);
+// enter on a plugin lists its settings. Values change in place with ←→, or through an edit line for numbers and text.
 
 import type { KeybindingsManager, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { Input, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
-import { col, cursorBar, fit, follow, GUTTER, onSurface, printable, titledRule } from "./draw.js";
+import { col, cursorBar, fit, follow, GUTTER, onSurface, pasted, printable, titledRule } from "./draw.js";
 import {
 	appliesText,
 	applyValue,
@@ -53,6 +53,7 @@ export class SettingsPanel {
 	private level: "plugins" | "items" = "plugins";
 	private providerId: string | undefined;
 	private query = "";
+	private searching = false;
 	private selectedKey: string | undefined;
 	/** The plugin row to come back to from its settings. */
 	private pluginKey: string | undefined;
@@ -84,7 +85,9 @@ export class SettingsPanel {
 		if (this.level === "items") {
 			const provider = this.providers.find((entry) => entry.id === this.providerId);
 			if (!provider) return [];
-			return itemsOf(provider).map((item) => ({ kind: "item", key: itemKey(provider, item), provider, item, showPlugin: false }));
+			const items = itemsOf(provider);
+			const shown = this.query.trim() !== "" ? items.filter((item) => matchesQuery(this.query, provider, item)) : items;
+			return shown.map((item) => ({ kind: "item", key: itemKey(provider, item), provider, item, showPlugin: false }));
 		}
 		if (this.query.trim() !== "") {
 			const rows: Row[] = [];
@@ -113,8 +116,10 @@ export class SettingsPanel {
 	handleInput(data: string): void {
 		if (this.closed) return;
 		if (this.editing) return this.handleEditInput(data);
+		if (this.searching) return this.handleSearchInput(data);
 
 		const kb = this.keybindings;
+		const char = printable(data);
 		const rows = this.rows();
 		const index = this.selectedIndex(rows);
 		const row = rows[index];
@@ -122,9 +127,13 @@ export class SettingsPanel {
 		const page = Math.max(1, listRowLimit(this.host.terminal.rows) - 1);
 
 		if (kb.matches(data, "tui.select.cancel")) {
-			if (this.level === "items") this.leavePlugin();
-			else if (this.query) this.setQuery("");
+			if (this.query) this.setQuery("");
+			else if (this.level === "items") this.leavePlugin();
 			else return this.close({ kind: "close" });
+		} else if (char === "q") {
+			return this.close({ kind: "close" });
+		} else if (char === "/" || char === "、") {
+			this.searching = true;
 		} else if (kb.matches(data, "tui.select.up")) this.select(rows, index - 1);
 		else if (kb.matches(data, "tui.select.down")) this.select(rows, index + 1);
 		else if (kb.matches(data, "tui.select.pageUp")) this.select(rows, index - page);
@@ -137,18 +146,40 @@ export class SettingsPanel {
 		} else if (kb.matches(data, "tui.select.confirm")) {
 			if (row?.kind === "plugin") this.enterPlugin(row.provider);
 			else if (row?.kind === "item") return this.activate(row);
-		} else if (matchesKey(data, "ctrl+r")) {
+		} else if (char === "r") {
 			if (this.pendingReload) return this.close({ kind: "reload" });
-		} else if (matchesKey(data, "delete") || (this.level === "items" && data === "d")) {
+			return;
+		} else if (char === "d" || matchesKey(data, "delete")) {
 			if (row?.kind === "item" && item && isValueItem(item) && isEditable(item) && isChanged(item)) this.apply(row.provider, item, item.default);
-		} else if (this.level === "plugins" && matchesKey(data, "backspace")) {
-			if (this.query) this.setQuery([...this.query].slice(0, -1).join(""));
-		} else if (this.level === "plugins") {
-			const text = printable(data);
-			if (text) this.setQuery(this.query + text);
 			else return;
 		} else {
 			return;
+		}
+		this.host.requestRender();
+	}
+
+	private handleSearchInput(data: string): void {
+		const kb = this.keybindings;
+		const rows = this.rows();
+		const index = this.selectedIndex(rows);
+		const page = Math.max(1, listRowLimit(this.host.terminal.rows) - 1);
+		if (kb.matches(data, "tui.select.cancel")) {
+			this.searching = false;
+			if (this.query) this.setQuery("");
+		} else if (kb.matches(data, "tui.select.confirm")) {
+			this.searching = false;
+		} else if (matchesKey(data, "backspace")) {
+			if (this.query) this.setQuery([...this.query].slice(0, -1).join(""));
+			else this.searching = false;
+		} else if (kb.matches(data, "tui.select.up")) this.select(rows, index - 1);
+		else if (kb.matches(data, "tui.select.down")) this.select(rows, index + 1);
+		else if (kb.matches(data, "tui.select.pageUp")) this.select(rows, index - page);
+		else if (kb.matches(data, "tui.select.pageDown")) this.select(rows, index + page);
+		else {
+			const paste = pasted(data);
+			const text = paste !== undefined ? paste.replace(/\s+/g, " ") : printable(data);
+			if (text) this.setQuery(this.query + text);
+			else return;
 		}
 		this.host.requestRender();
 	}
@@ -203,6 +234,8 @@ export class SettingsPanel {
 		this.pluginKey = provider.id;
 		this.level = "items";
 		this.providerId = provider.id;
+		this.query = "";
+		this.searching = false;
 		this.selectedKey = undefined;
 		this.top = 0;
 	}
@@ -210,7 +243,9 @@ export class SettingsPanel {
 	private leavePlugin(): void {
 		this.level = "plugins";
 		this.providerId = undefined;
-		this.selectedKey = this.query ? undefined : this.pluginKey;
+		this.query = "";
+		this.searching = false;
+		this.selectedKey = this.pluginKey;
 		this.top = 0;
 	}
 
@@ -271,7 +306,7 @@ export class SettingsPanel {
 		const viewport = listRowLimit(this.host.terminal.rows);
 		this.top = follow(this.top, index, viewport, rows.length);
 
-		const lines: string[] = [this.topEdge(width, rows), this.level === "plugins" ? this.searchLine() : ""];
+		const lines: string[] = [this.topEdge(width, rows), ""];
 		lines.push(...this.list(rows, index, width, viewport));
 		lines.push("");
 		const detail = this.editing ? this.editLines(width, selected) : this.detail(width, selected);
@@ -294,7 +329,12 @@ export class SettingsPanel {
 		} else if (this.pendingReload) {
 			right = [theme.fg("warning", "/reload to apply"), theme.fg("warning", "reload")];
 		} else if (this.level === "items") {
-			right = provider?.file ? [theme.fg("dim", shortPath(provider.file)), theme.fg("dim", provider.file.split(/[\\/]/).pop() ?? "")] : [];
+			if (this.query.trim() !== "") {
+				const total = provider ? itemsOf(provider).length : 0;
+				right = [theme.fg("dim", `${rows.length}/${total} settings`)];
+			} else {
+				right = provider?.file ? [theme.fg("dim", shortPath(provider.file)), theme.fg("dim", provider.file.split(/[\\/]/).pop() ?? "")] : [];
+			}
 		} else if (this.query.trim() !== "") {
 			const total = this.providers.reduce((sum, entry) => sum + itemsOf(entry).length, 0);
 			right = [theme.fg("dim", `${rows.length}/${total} settings`)];
@@ -306,21 +346,14 @@ export class SettingsPanel {
 		return titledRule(width, (rule) => theme.fg("borderMuted", rule), left, right);
 	}
 
-	private searchLine(): string {
-		const { theme } = this;
-		const cursor = theme.inverse(" ");
-		if (this.query) return `${theme.fg("dim", "search")} ${this.query}${cursor}`;
-		return `${theme.fg("dim", "search")} ${cursor}${theme.fg("dim", " type to search every setting")}`;
-	}
-
 	private list(rows: readonly Row[], index: number, width: number, viewport: number): string[] {
 		const { theme } = this;
 		if (rows.length === 0) {
 			const text =
-				this.level === "items"
-					? "This plugin has no settings."
-					: this.query
-						? "Nothing matches."
+				this.query.trim() !== ""
+					? "Nothing matches."
+					: this.level === "items"
+						? "This plugin has no settings."
 						: "No plugin exposes settings. Install Shizuku pi plugins such as pi-bettertui or pi-hud.";
 			return [theme.fg("dim", `${" ".repeat(GUTTER)}${text}`)];
 		}
@@ -440,19 +473,19 @@ export class SettingsPanel {
 	private hint(row: Row | undefined, width: number): string {
 		const { theme } = this;
 		if (this.editing) return theme.fg("dim", "enter save · esc cancel");
-		const keys: string[] = [];
-		if (this.level === "plugins" && !this.query) keys.push("type to search");
-		keys.push("↑↓ select");
+		if (this.searching) return `${theme.fg("dim", "search")} ${this.query}${theme.inverse(" ")}${theme.fg("dim", "  enter keep · esc clear")}`;
+		const keys: string[] = ["↑↓ select"];
 		if (row?.kind === "plugin") keys.push("enter open");
 		if (row?.kind === "item") {
 			const { item } = row;
 			if (isSteppable(item)) keys.push("←→ change");
 			if (isEditable(item) && (item.kind === "int" || item.kind === "text")) keys.push("enter edit");
 			if (item.kind === "command") keys.push("enter open");
-			if (isEditable(item) && isChanged(item)) keys.push(this.level === "items" ? "d default" : "del default");
+			if (isEditable(item) && isChanged(item)) keys.push("d default");
 		}
-		if (this.pendingReload) keys.push("ctrl+r reload");
-		keys.push(this.level === "items" ? "esc back" : this.query ? "esc clear" : "esc close");
+		keys.push(this.query ? `/ search "${truncateToWidth(this.query, 24, "…")}"` : "/ search");
+		if (this.pendingReload) keys.push("r reload");
+		keys.push(this.query ? "esc clear" : this.level === "items" ? "esc back" : "esc close");
 		// Narrow: drop keys from the front, so the way out (esc) stays readable.
 		while (keys.length > 1 && visibleWidth(keys.join(" · ")) > width) keys.shift();
 		return theme.fg("dim", keys.join(" · "));

@@ -75,3 +75,14 @@ export function printable(data: string): string | undefined {
 	// A plain character, possibly one multi-unit grapheme.
 	return [...data].every((char) => char >= " " && char !== "\x7f") ? data : undefined;
 }
+
+const PASTE_START = "\x1b[200~";
+const PASTE_END = "\x1b[201~";
+
+/** The text of a bracketed paste, or undefined when `data` is not one. */
+export function pasted(data: string): string | undefined {
+	const start = data.indexOf(PASTE_START);
+	if (start < 0) return undefined;
+	const end = data.indexOf(PASTE_END, start);
+	return data.slice(start + PASTE_START.length, end < 0 ? undefined : end);
+}

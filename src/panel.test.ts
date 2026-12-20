@@ -28,7 +28,7 @@ const ESC = "\x1b";
 const DOWN = "\x1b[B";
 const RIGHT = "\x1b[C";
 const LEFT = "\x1b[D";
-const CTRL_R = "\x12";
+const BACKSPACE = "\x7f";
 
 /** A provider backed by a plain object, the way a plugin would back it with its config. */
 function fakeProvider(id: string, start: SettingItem[], options: { file?: string; reject?: string } = {}) {
@@ -80,7 +80,7 @@ describe("/shizuku panel", () => {
 		expect(top).toContain("Settings");
 		expect(top).toContain("2 plugins · 1 changed");
 		expect(top).toContain("1 changed");
-		expect(top).toContain("type to search");
+		expect(top).toContain("/ search");
 
 		view.handleInput(ENTER);
 		const inside = text();
@@ -130,9 +130,9 @@ describe("/shizuku panel", () => {
 		await view.whenIdle();
 		expect(a.calls).toEqual([["lines", 1]]);
 		expect(text()).toContain("saved · applies after /reload");
-		expect(text()).toContain("ctrl+r reload");
+		expect(text()).toContain("r reload");
 
-		view.handleInput(CTRL_R);
+		view.handleInput("r");
 		expect(results).toEqual([{ kind: "reload" }]);
 	});
 
@@ -156,24 +156,55 @@ describe("/shizuku panel", () => {
 		expect(results).toEqual([{ kind: "command", command: "/provider" }]);
 	});
 
-	it("searches every setting of every plugin and changes one in place", async () => {
+	it("searches every setting via / (or 、), changes and resets with d, and filters inside a plugin too", async () => {
 		const a = fakeProvider("pi-bettertui", toggles);
 		const b = fakeProvider("pi-hud", [{ kind: "bool", id: "enabled", label: "Enabled", value: true, default: true }]);
-		const { view, text } = panel([a.provider, b.provider]);
+		const { view, text, results } = panel([a.provider, b.provider]);
+		view.handleInput("/");
 		for (const char of "hud en") view.handleInput(char);
-		const found = text();
-		expect(found).toContain("search hud en");
-		expect(found).toContain("1/6 settings");
-		expect(found).toContain("pi-hud");
-		expect(found).toContain("esc clear");
+		const searching = text();
+		expect(searching).toContain("search hud en");
+		expect(searching).toContain("1/6 settings");
+		expect(searching).toContain("pi-hud");
+
+		view.handleInput(ENTER);
+		const kept = text();
+		expect(kept).toContain('/ search "hud en"');
+		expect(kept).toContain("esc clear");
 
 		view.handleInput(LEFT);
 		await view.whenIdle();
 		expect(b.calls).toEqual([["enabled", false]]);
+		expect(text()).toContain("d default");
+
+		view.handleInput("d");
+		await view.whenIdle();
+		expect(b.calls.at(-1)).toEqual(["enabled", true]);
 
 		view.handleInput(ESC);
-		expect(text()).toContain("type to search");
+		expect(text()).toContain("/ search");
+		expect(results).toEqual([]);
+
+		// Search works on the second level too, with 、 as a silent alias; esc peels filter → level → close.
+		view.handleInput(ENTER);
+		view.handleInput("、");
+		for (const char of "think") view.handleInput(char);
+		expect(text()).toContain("1/5 settings");
+		view.handleInput(ENTER);
+		expect(text()).toContain("esc clear");
 		view.handleInput(ESC);
+		expect(text()).toContain("esc back");
+		view.handleInput("q");
+		expect(results).toEqual([{ kind: "close" }]);
+	});
+
+	it("leaves search mode when backspace is pressed on an empty query", () => {
+		const a = fakeProvider("pi-bettertui", toggles);
+		const { view, text } = panel([a.provider]);
+		view.handleInput("/");
+		expect(text()).toContain("enter keep · esc clear");
+		view.handleInput(BACKSPACE);
+		expect(text()).toContain("/ search");
 	});
 
 	it("shows a rejected value as an error notice that expires", async () => {

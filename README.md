@@ -13,7 +13,7 @@ pi install git:github.com/AoShizuku/pi-shizuku-settings     # 或从 GitHub 安�
 
 | 命令 | 作用 |
 | --- | --- |
-| `/shizuku` | 打开面板：`↑↓` 选择，`enter` 进入插件，直接打字跨插件搜索，`←→` 改值，`d` / `del` 恢复默认，`ctrl+r` 在需要时 reload |
+| `/shizuku` | 打开面板：`↑↓` 选择，`enter` 进入插件，`/` 搜索设置，`←→` 改值，`d` 恢复默认，`r` 在需要时 reload，`esc` 返回/清空，`q` 关闭 |
 | `/shizuku list` | 纯文本列出所有设置（非 TUI 模式下 `/shizuku` 也输出这个） |
 | `/shizuku set <plugin> <id> <value>` | 改一个值，例如 `/shizuku set bettertui thinking.lines 2` |
 

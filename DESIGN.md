@@ -58,20 +58,21 @@ interface SettingsProvider {
 
 ```text
 ─ Settings ─────────────────────────── 13 plugins · 3 changed ─
-search ▌ type to search every setting
+
 ▎ pi-bettertui   Transcript layout…                  2 changed
   pi-hud         Status bar under the editor          1 setting
 
   Compact tool rows, read-only grouping and the thinking window.
   11 settings · ~/.pi/agent/better-tui.json
 
-type to search · ↑↓ select · enter open · esc close
+↑↓ select · enter open · / search · esc close
 ```
 
-- **第一层**列插件；直接打字就跨所有插件搜索设置项，搜索结果可以就地修改。
-- **第二层**列一个插件的设置项。`‹ value ›` 用 `←→` 切换；`int` / `text` 按 `enter` 进编辑行；`d`（搜索模式下用 `del`）恢复默认值。
+- **第一层**列插件；按 `/`（静默兼容 `、`）跨所有插件搜索设置项，`enter` 锁定过滤词并退回命令态，搜索结果可以就地修改或按 `d` 恢复默认。
+- **第二层**列一个插件的设置项，同样支持 `/` 在当前插件内过滤。`‹ value ›` 用 `←→` 切换；`int` / `text` 按 `enter` 进编辑行；`d`（亦兼容 `del`）恢复默认值。
 - 和默认值不同的项标 `• changed`；被环境变量锁定的项标 `locked`，说明区写 `set by PI_XXX`。
-- 改了 `applies: reload` 的项以后，顶边右侧常驻 `/reload to apply`，提示行出现 `ctrl+r reload`。
+- 改了 `applies: reload` 的项以后，顶边右侧常驻 `/reload to apply`，提示行出现 `r reload`。
+- `esc` 依次清空过滤词、返回上一层、关闭面板；命令态按 `q` 直接关闭。
 - `command` 项按 `enter`：关闭面板，把命令（如 `/provider`）填进输入框，由用户回车执行。扩展不能直接调用别的扩展注册的命令。
 - 非 TUI 模式下，`/shizuku` 和 `/shizuku list` 输出纯文本清单；`/shizuku set <plugin> <id> <value>` 改单个值，`plugin` 可以省掉 `pi-` 前缀。
 
