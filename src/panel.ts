@@ -223,8 +223,6 @@ export class SettingsPanel {
 			const value = formatValue(item);
 			const input = new Input();
 			input.setValue(value);
-			// Put the cursor after the current value, ready to edit it (same as pi-provider's inputWith).
-			(input as unknown as { cursor: number }).cursor = value.length;
 			this.editing = { key: row.key, input };
 		}
 		this.host.requestRender();

@@ -2,7 +2,7 @@
 // plugin, comments included, no shared package).
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { decodeKittyPrintable, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { decodePrintableKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 /** Left gutter shared with the other pi plugins (pi-shizuku README.md). */
 export const GUTTER = 2;
@@ -67,10 +67,10 @@ export function follow(top: number, selected: number, viewport: number, total: n
 	return Math.max(0, next);
 }
 
-/** A single printable character typed (plain or Kitty CSI-u), or undefined for control keys. */
+/** A single printable character typed (plain, Kitty CSI-u or xterm modifyOtherKeys), or undefined for control keys. */
 export function printable(data: string): string | undefined {
-	const kitty = decodeKittyPrintable(data);
-	if (kitty !== undefined) return kitty;
+	const decoded = decodePrintableKey(data);
+	if (decoded !== undefined) return decoded;
 	if (data.length === 0 || data.startsWith("\x1b")) return undefined;
 	// A plain character, possibly one multi-unit grapheme.
 	return [...data].every((char) => char >= " " && char !== "\x7f") ? data : undefined;

@@ -2,6 +2,7 @@ import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent"
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { printable } from "./draw.js";
 import { NOTICE_MS, type PanelResult, SettingsPanel } from "./panel.js";
 import type { SetResult, SettingItem, SettingsProvider, SettingValue } from "./protocol.js";
 
@@ -236,5 +237,15 @@ describe("/shizuku panel", () => {
 		expect(text()).toContain("No plugin exposes settings");
 		view.handleInput(ESC);
 		expect(results).toEqual([{ kind: "close" }]);
+	});
+
+	it("accepts xterm modifyOtherKeys shifted characters when searching", () => {
+		const a = fakeProvider("pi-bettertui", toggles);
+		const { view, text } = panel([a.provider]);
+		view.handleInput("/");
+		view.handleInput("\x1b[27;2;66~"); // Shift+B via modifyOtherKeys
+		expect(text()).toContain("search B");
+		expect(printable("\x1b[27;2;58~")).toBe(":");
+		expect(printable("\x1b[27;5;66~")).toBeUndefined();
 	});
 });
